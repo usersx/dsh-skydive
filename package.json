@@ -1,0 +1,66 @@
+{
+  "name": "dsh-skydive",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Interruptible voice and window-scoped desktop actions for DeepSeek Harness",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "repository": "github:usersx/dsh-skydive",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "check": "npm run typecheck && npm run format:check && npm test && npm run build",
+    "demo": "node --experimental-strip-types src/cli.ts demo",
+    "probe:cua": "node --experimental-strip-types src/cli.ts cua",
+    "probe:qwen": "node --experimental-strip-types src/cli.ts qwen",
+    "lab": "node --experimental-strip-types src/standalone.ts",
+    "lab:build": "sh scripts/build-lab.sh",
+    "dsh": "npm run build && node scripts/launch.mjs",
+    "prepare:samples": "sh scripts/samples.sh",
+    "test:dsh": "npm run build && node scripts/check-dsh.mjs",
+    "test:live": "npm run build && node scripts/verify-live.mjs",
+    "setup:mac": "sh scripts/setup-mac.sh",
+    "voice": "sh scripts/voice.sh",
+    "format": "prettier --write src tests web scripts/*.mjs",
+    "format:check": "prettier --check src tests web scripts/*.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ws": "8.23.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/ws": "8.18.2",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
+  },
+  "main": "./dist/plugin.js",
+  "exports": {
+    ".": "./dist/plugin.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "web",
+    "cordis.patch.yml",
+    "README.md",
+    "docs",
+    "native",
+    "scripts",
+    "src",
+    "tsconfig*.json",
+    "tests",
+    "experiments/cua-bridge",
+    ".prettierrc.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

@@ -1,8 +1,8 @@
 # 验证计划与验收标准
 
-[返回方案](design.md) · [项目首页](../README.md)
+[返回方案](design.md) · [项目首页](../README.md) · [v0.0.1 实测记录](results.md)
 
-## 已验证的范围
+## 首轮离线实验
 
 2026-12-15 在 macOS arm64、DSH Desktop 0.2.2-rc.3 上，运行 `python3 experiments/cua-bridge/verify.py`。使用应用随包的 CUA JavaScript 桥接层、Zod 和模拟工具绑定。前两项检查真实桥接层的调用约束，后四项测试插件拟采用的版本校验逻辑。
 

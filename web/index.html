@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="session" content="__LAB_NONCE__" />
+    <title>Skydive · DSH 桌面实验室</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+          <rect width="36" height="36" rx="11" fill="currentColor" />
+          <path d="M6 16Q18 -2 30 16Q24 13 22 17Q18 12 14 17Q11 13 6 16" fill="white" />
+          <path
+            d="M8 18L18 28L28 18M15 19L18 28L21 19"
+            fill="none"
+            stroke="white"
+            stroke-width="1.7"
+            stroke-linejoin="round"
+          /></svg
+        >Skydive <span>DSH</span>
+      </div>
+      <div id="connection">正在连接</div>
+    </header>
+    <main>
+      <div class="heading">
+        <h1>桌面实验室</h1>
+        <p id="scope">正在检查本机执行环境…</p>
+      </div>
+      <section class="grid">
+        <div class="work">
+          <nav aria-label="选择任务">
+            <button id="multiply" aria-pressed="true">计算器</button>
+            <button id="draft" aria-pressed="false">草稿框</button>
+          </nav>
+          <div class="canvas">
+            <div class="window">
+              <div class="titlebar"><i></i><i></i><i></i><span id="windowTitle">模拟窗口 A</span></div>
+              <div class="screen">
+                <span id="expression">等待写入</span>
+                <output id="answer">—</output>
+              </div>
+            </div>
+            <div class="caption" id="target">确认后才会更新结果</div>
+          </div>
+          <form id="command">
+            <label for="input">输入指令</label>
+            <select id="engine" aria-label="处理方式">
+              <option value="local">本地解析</option>
+              <option value="text" disabled>千问实时</option>
+            </select>
+            <div class="inputbar">
+              <input
+                type="text"
+                id="input"
+                maxlength="120"
+                required
+                autocomplete="off"
+                placeholder="例如 123 × 456"
+              />
+              <button class="primary" id="submit" disabled>生成预览</button>
+            </div>
+            <div class="samples">
+              <button id="sample1" type="button">123 × 456</button>
+              <button id="sample2" type="button">改成 123 × 789</button>
+              <button id="speak" type="button" disabled>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 20 20"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                >
+                  <rect x="7" y="2" width="6" height="10" rx="3" />
+                  <path d="M4 9a6 6 0 0 0 12 0M10 15v3M7 18h6" /></svg
+                ><span id="mic">语音</span>
+              </button>
+            </div>
+            <label id="pictureOption" hidden>
+              <input type="checkbox" id="picture" />
+              语音中附上算式卡片（仅数字与乘号，约每秒一帧）
+            </label>
+            <small id="notice">本地演练不上传输入，也不会访问你的屏幕。</small>
+          </form>
+        </div>
+        <aside>
+          <div class="panel">
+            <div class="row">
+              <h2>操作预览</h2>
+              <span id="status" role="status">连接中</span>
+            </div>
+            <p id="pending">选择示例指令，或输入一条新指令。</p>
+            <button id="approve" class="primary wide" disabled>确认写入</button>
+            <button id="stop" class="wide" disabled>停止 <kbd>Esc</kbd></button>
+          </div>
+          <div class="panel timeline">
+            <h2>会话记录</h2>
+            <ol id="log" aria-live="polite"></ol>
+          </div>
+        </aside>
+      </section>
+      <footer>DSH Skydive · v0.0.1 <span>仅允许一个活动页面</span></footer>
+    </main>
+    <dialog id="permission">
+      <h2>DSH 授权请求</h2>
+      <p id="question"></p>
+      <div id="choices"></div>
+    </dialog>
+  </body>
+</html>

@@ -1,6 +1,8 @@
 # DSH 实时桌面助手技术方案
 
-**状态**　提案 · 2026-12-15 · 首个目标平台为 macOS
+**状态**　目标设计 · 2026-12-15 · 首个目标平台为 macOS
+
+> v0.0.1 已打通千问和独立 DSH 配置。本文保留设计决策与后续目标，已交付范围、验证结果和未验证项见[实测记录](results.md)。
 
 ## 1. 要解决的问题
 
@@ -15,7 +17,7 @@
 | DSH Desktop 0.2.2-rc.3 安装包 | 原生 CUA 组合包按 PTC 预设挂载，含签名的 macOS 助手。对象 API 能读 AX 树、选窗口和派发输入 | 复用原生执行器，先验证应用授权和窗口绑定 |
 | 同版本语音插件 | `conversation.input.activity` 已有挂载示例。SenseVoice 在停止录音后将转写放入草稿 | 复用交互入口，实时会话独立维护。保留文字输入 |
 | 同版本 `dsh-cua/src/bridge.ts` 与 `api.ts` | 每次调用解析当前工具绑定，同一应用句柄的最新 AX 读取会替换旧快照 | 不跨已结束的执行保存 `tools.cua`，自行校验计划生成时的观察版本 |
-| [DSH v0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2) | 提供独立的 `cua-mcp` 模板，仅核对了发布说明和文档 | 优先验证此路径，隔离测试配置。旧版桥接测试不能证明此路径兼容 |
+| [DSH v0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2) | 提供独立的 `cua-mcp` 模板，已通过真实 MCP 握手与隔离程序测试 | 优先验证此路径，隔离测试配置。旧版桥接测试不能证明此路径兼容 |
 | [OpenAI 产品说明](https://openai.com/index/meet-skydive/) | 描述了持续画面、流式音频和执行中纠正 | 关注发现界面变化到下一次动作的时间，不承诺相同速度 |
 
 [客户端逆向分析](https://zhuanlan.zhihu.com/p/2116160971127383682)提供了分进程、画面代际和用户抢占的线索。[实时流技术解读](https://zhuanlan.zhihu.com/p/2116206005751112527)中关于交错解码、缓存和压缩的部分仍属推断。项目只依赖公开接口，不复用第三方私有协议、凭据或二进制实现。

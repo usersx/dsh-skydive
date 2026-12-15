@@ -8,3 +8,10 @@ __pycache__/
 *.log
 .local/
 recordings/
+
+*.tgz
+*.pcm
+*.aiff
+*.wav
+*.key
+*.pem
