@@ -20,6 +20,7 @@ export function apply(ctx: Host) {
     const off = ready.onReady(() => {
       opening = startLab({
         apiKey: process.env.DASHSCOPE_API_KEY,
+        voiceStart: process.env.SKYDIVE_VOICE_START === '1',
         native: process.env.SKYDIVE_NATIVE === '1',
         sandbox: process.env.SKYDIVE_NATIVE !== '1',
       })

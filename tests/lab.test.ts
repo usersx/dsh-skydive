@@ -5,8 +5,8 @@ import WebSocket from 'ws'
 import { startLab } from '../src/lab.ts'
 import { apply } from '../src/plugin.ts'
 
-async function setup(t: TestContext, apiKey?: string) {
-  const app = await startLab({ apiKey })
+async function setup(t: TestContext, apiKey?: string, voiceStart = false) {
+  const app = await startLab({ apiKey, voiceStart })
   t.after(() => app.close())
   const response = await fetch(app.url)
   assert.equal(response.status, 200)
@@ -127,4 +127,22 @@ test('Cordis starts on readiness and closes on disposal', async () => {
   run()
   await close()
   assert.equal(state.stopped, true)
+})
+
+test('only an explicit voice launch with a configured key selects Qwen, without sending credentials', async (t) => {
+  for (const [key, voiceStart, expected] of [
+    [undefined, true, false],
+    ['test-placeholder', false, false],
+    ['test-placeholder', true, true],
+  ] as const) {
+    const { app, endpoint, nonce } = await setup(t, key, voiceStart)
+    const ws = new WebSocket(endpoint, nonce, { origin: app.url })
+    const [data] = await once(ws, 'message')
+    const event = JSON.parse(data.toString())
+    assert.equal(event.type, 'ready')
+    assert.equal(event.voiceStart, expected)
+    assert.equal(event.cloud, !!key)
+    assert.equal(data.toString().includes('test-placeholder'), false)
+    ws.close()
+  }
 })

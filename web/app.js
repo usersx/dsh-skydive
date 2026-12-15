@@ -56,6 +56,7 @@ function render() {
   for (const k of ['sample1', 'sample2']) $(k).disabled = !online || writing
   $('pictureOption').hidden = kind !== 'multiply' || $('engine').value !== 'text' || !cloud
   $('picture').disabled = busy || writing
+  if (online) $('connection').textContent = $('engine').value === 'text' ? '千问实时' : '本地模式'
   $('notice').textContent =
     $('engine').value === 'local'
       ? cloud
@@ -275,7 +276,7 @@ ws.onmessage = (event) => {
     online = true
     cloud = msg.cloud
     $('engine').options[1].disabled = !cloud
-    $('connection').textContent = cloud ? '千问可用' : '本地模式'
+    $('engine').value = cloud && msg.voiceStart ? 'text' : 'local'
     $('connection').className = 'online'
     $('windowTitle').textContent = msg.native
       ? 'Skydive Lab A'

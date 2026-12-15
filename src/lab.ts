@@ -60,7 +60,7 @@ function failures(e: unknown) {
   return e instanceof Error && known.includes(e.message) ? e.message : 'request_failed'
 }
 
-type LabOptions = { apiKey?: string; native?: boolean; sandbox?: boolean }
+type LabOptions = { apiKey?: string; voiceStart?: boolean; native?: boolean; sandbox?: boolean }
 
 function attach(ws: WebSocket, options: LabOptions) {
   let epoch = 0
@@ -225,7 +225,12 @@ function attach(ws: WebSocket, options: LabOptions) {
       .finally(disposed.resolve)
   })
   const ready = () =>
-    send('ready', { cloud: !!options.apiKey, native: !!options.native, sandbox: !!options.sandbox })
+    send('ready', {
+      cloud: !!options.apiKey,
+      voiceStart: !!options.apiKey && !!options.voiceStart,
+      native: !!options.native,
+      sandbox: !!options.sandbox,
+    })
   if (!options.native && !options.sandbox) ready()
   else
     opening = CuaConnection.open({

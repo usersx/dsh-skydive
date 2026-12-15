@@ -17,4 +17,5 @@ if [ -z "$DASHSCOPE_API_KEY" ]; then
   [ -n "$DASHSCOPE_API_KEY" ] || exit 1
   export DASHSCOPE_API_KEY
 fi
+export SKYDIVE_VOICE_START=1
 exec node scripts/launch.mjs
