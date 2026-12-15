@@ -662,3 +662,28 @@ body.mini .liveTop {
 body.mini {
   background: white;
 }
+
+#liveReview {
+  padding: 10px 0;
+}
+#liveCaptions {
+  max-height: 170px;
+  overflow: auto;
+  margin: 8px 0;
+}
+#liveCaptions label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  padding: 5px;
+  cursor: pointer;
+}
+#liveReviewHint {
+  font-size: 13px;
+}
+#liveSetup .liveCheck {
+  display: block;
+  margin: 6px 0;
+}

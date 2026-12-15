@@ -49,6 +49,12 @@
               <button id="liveBreak">打断</button>
               <button id="liveEnd">结束共享</button>
             </div>
+            <div id="liveReview" hidden>
+              <div class="row"><strong>口述内容</strong><button id="liveSeal">说完了，静音</button></div>
+              <p id="liveReviewHint">请对着麦克风说话，转写后勾选属于你的指令。</p>
+              <div id="liveCaptions"></div>
+              <button class="primary" id="liveSubmitSpeech" disabled>只执行勾选的口述</button>
+            </div>
             <div id="liveConsent" hidden>
               <p id="liveQuestion"></p>
               <div id="liveAnswers"></div>
@@ -80,6 +86,12 @@
             ><button id="liveDiscover">读取本机运行列表</button>
           </div>
           <div id="liveApps"></div>
+          <label class="liveCheck"
+            ><input
+              type="checkbox"
+              id="liveReviewSpeech"
+            />嘈杂环境下，先收音再勾选指令。静音后执行，环境声不会再打断</label
+          >
           <label class="liveCheck"
             ><input
               type="checkbox"

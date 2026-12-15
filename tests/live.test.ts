@@ -19,10 +19,10 @@ const draft = { operation: 'draft', app: '文本编辑', target: '', value: '970
 const done = { operation: 'finish', app: '', target: '', value: '已完成' } as const
 const apps = catalog.slice(0, 2)
 
-async function rig(t: TestContext, steps: Step[], auto = true) {
+async function rig(t: TestContext, steps: Step[], auto = true, reviewSpeech = false) {
   const writes: string[] = [],
     feedback: string[] = [],
-    notices: { event: string; id?: string; code?: string }[] = []
+    notices: { event: string; id?: string; code?: string; key?: string }[] = []
   let events!: Events
   let finished = false
   let decisions = 0
@@ -59,6 +59,7 @@ async function rig(t: TestContext, steps: Step[], auto = true) {
   const session = new LiveSession({
     apps,
     auto,
+    reviewSpeech,
     driver,
     model: (e) => {
       events = e
@@ -264,4 +265,31 @@ test('fill named empty fields only, refuse changed windows, do not send Enter', 
   assert('status' in out && out.status === 'verified')
   await assert.rejects(desktopOperation(api, { ...cmd, before: scope }))
   assert.equal(writes, 1)
+})
+
+test('reviewed speech accepts only final in-session recognition, ignores background and rejects replay', async (t) => {
+  const h = await rig(t, [calc, done], true, true)
+  h.frame()
+  h.events.speech('other')
+  h.events.transcript('打开文本编辑', true, 'other')
+  h.events.speech('mine')
+  h.events.transcript('计算123乘789', false, 'mine')
+  h.events.transcript('计算123乘789', true, 'mine')
+  const keys = h.notices.filter((n) => n.event === 'caption').map((n) => n.key!)
+  assert.equal(keys.length, 2)
+  h.session.submitSpeech(['made-up'])
+  h.session.typed('123*789')
+  await sleep(800)
+  assert.equal(h.calls(), 0)
+  h.session.submitSpeech([keys[1]!])
+  h.frame()
+  h.events.speech('late')
+  h.events.transcript('其他声音', true, 'late')
+  await h.until('effect')
+  h.frame()
+  await h.until('answer')
+  h.session.submitSpeech(keys)
+  h.frame()
+  assert.deepEqual(h.writes, ['calculate'])
+  assert.equal(h.calls(), 2)
 })

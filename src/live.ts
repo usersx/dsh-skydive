@@ -16,6 +16,7 @@ import type { MacResult } from './mac-controller.ts'
 export type LiveOptions = {
   apps: readonly App[]
   auto: boolean
+  reviewSpeech?: boolean
   emit: (event: string, fields?: object) => void
   driver: LiveDriver
   model: (events: Events) => LiveModel
@@ -73,6 +74,8 @@ export class LiveSession {
   #lastView = 0
   #frames = 0
   #request = new AbortController()
+  #captions = new Map<string, string>()
+  #submitted = false
   #busy = false
   #closed = false
   #connected = false
@@ -145,6 +148,10 @@ export class LiveSession {
     this.#item = undefined
   }
   #speech(id?: string) {
+    if (this.#opts.reviewSpeech) {
+      if (!this.#submitted && !this.#closed) this.#opts.emit('speech')
+      return
+    }
     if (this.#closed || (id && this.#retired.has(id))) return
     if (id && this.#item === id) return
     clearTimeout(this.#timer)
@@ -158,6 +165,22 @@ export class LiveSession {
   }
 
   #transcript(text: string, final: boolean, id?: string) {
+    if (this.#opts.reviewSpeech) {
+      if (this.#closed || this.#submitted || !text.trim()) return
+      if (stopPhrase(text) && (final || text.includes('共享'))) {
+        this.stop('voice_stop')
+        return
+      }
+      if (id && this.#retired.has(id)) return
+      if (final) {
+        if (id) this.#retired.add(id)
+        const key = randomUUID()
+        this.#captions.set(key, text.trim().slice(0, 500))
+        if (this.#captions.size > 10) this.#captions.delete(this.#captions.keys().next().value!)
+        this.#opts.emit('caption', { key, text: this.#captions.get(key) })
+      } else this.#opts.emit('transcript', { text, final: false })
+      return
+    }
     if (this.#closed || this.#ignoreUntilSpeech || (id && this.#retired.has(id))) return
     if (id && this.#item && id !== this.#item) return
     this.#item = id ?? this.#item
@@ -206,7 +229,28 @@ export class LiveSession {
     }, 720)
   }
 
+  submitSpeech(ids: string[]) {
+    if (!this.#opts.reviewSpeech || !this.#connected || this.#closed || this.#submitted || !ids.length)
+      return
+    if (new Set(ids).size !== ids.length || !ids.every((id) => this.#captions.has(id))) return
+    // Use only provider-finalized segments from this connection in capture order.
+    const spoken = [...this.#captions]
+      .filter(([id]) => ids.includes(id))
+      .map(([, value]) => value)
+      .join(' ')
+    if (spoken.length > 1400) {
+      this.stop('live_limit')
+      return
+    }
+    this.#submitted = true
+    this.#captions.clear()
+    this.#lastCommand = performance.now()
+    this.#opts.emit('speechSubmitted')
+    void this.#run(spoken)
+  }
+
   typed(text: string) {
+    if (this.#opts.reviewSpeech) return
     if (this.#closed || !this.#connected || !text.trim()) return
     if (stopPhrase(text)) return this.stop('voice_stop')
     if (interruption(text)) return this.interrupt()
@@ -239,6 +283,7 @@ export class LiveSession {
   stop(code = 'stopped') {
     if (this.#closed) return
     this.#closed = true
+    this.#captions.clear()
     this.interrupt(false)
     clearInterval(this.#watch)
     this.#model.close()
@@ -309,7 +354,9 @@ export class LiveSession {
         await this.#fresh(after, signal)
         this.#opts.emit('thinking', { step: i + 1 })
         const prompt =
-          '本轮用户原话：' +
+          (this.#opts.reviewSpeech
+            ? '只按以下用户确认过的真实转写片段执行，忽略其余环境声音和上轮指令。用户原话：'
+            : '本轮用户原话：') +
           query +
           '。本轮已执行的记录：' +
           JSON.stringify(completed) +

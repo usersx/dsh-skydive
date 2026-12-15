@@ -20,7 +20,12 @@ const liveRequest = z.discriminatedUnion('type', [
     type: z.literal('live.start'),
     apps: z.array(z.string().min(1).max(64)).min(1).max(6),
     auto: z.boolean(),
+    reviewSpeech: z.boolean().optional(),
     share: z.literal(true),
+  }),
+  z.strictObject({
+    type: z.literal('live.submitSpeech'),
+    ids: z.array(z.string().uuid()).min(1).max(10),
   }),
   z.strictObject({ type: z.literal('live.stop') }),
   z.strictObject({ type: z.literal('live.interrupt') }),
@@ -192,6 +197,7 @@ function attach(ws: WebSocket, options: LabOptions) {
       live = new LiveSession({
         apps,
         auto: msg.auto,
+        reviewSpeech: msg.reviewSpeech,
         driver: native,
         model: (events) => openLive(key, apps, events),
         emit: (event, fields) => {
@@ -202,7 +208,8 @@ function attach(ws: WebSocket, options: LabOptions) {
       return
     }
     if (!live?.active) return
-    if (msg.type === 'live.interrupt') live.interrupt()
+    if (msg.type === 'live.submitSpeech') live.submitSpeech(msg.ids)
+    else if (msg.type === 'live.interrupt') live.interrupt()
     else if (msg.type === 'live.text') live.typed(msg.text)
     else if (msg.type === 'live.approve') live.approve(msg.id, msg.accept)
     else if (msg.type === 'live.frame') live.frame(Buffer.from(msg.jpeg, 'base64'))

@@ -124,6 +124,7 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
     media = undefined
     if (old) {
       clearTimeout(old.startTimer)
+      clearTimeout(old.recordTimer)
       stopTracks(old.display)
       stopTracks(old.audio)
       old.node?.disconnect()
@@ -135,6 +136,8 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
     mini = undefined
     el.Dock.append(el.Bar)
     el.Bar.hidden = true
+    el.Captions.replaceChildren()
+    el.Review.hidden = true
     el.Configure.hidden = false
     el.EndMain.hidden = true
     el.EndMain.disabled = false
@@ -147,6 +150,26 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
     state(false)
   }
   const kill = () => stop()
+  const selectedSpeech = () => Array.from(el.Captions.querySelectorAll('input:checked'), (b) => b.value)
+  function reviewButtons() {
+    el.SubmitSpeech.disabled = !media?.muted || !selectedSpeech().length
+  }
+  function sealSpeech() {
+    if (!active || !media?.ready || media.muted) return
+    media.muted = true
+    for (const track of media.audio.getTracks()) track.enabled = false
+    clearTimeout(media.recordTimer)
+    el.Seal.disabled = true
+    el.State.textContent = '已静音 · 仍在共享画面'
+    el.ReviewHint.textContent = '仅勾选你的指令。现在收不到语音停止口令，结束请用按钮。'
+    reviewButtons()
+  }
+  el.Seal.onclick = sealSpeech
+  el.SubmitSpeech.onclick = () => {
+    if (!media?.muted || !selectedSpeech().length) return
+    send({ type: 'live.submitSpeech', ids: selectedSpeech() })
+    el.SubmitSpeech.disabled = true
+  }
   const interrupted = () => {
     el.Consent.hidden = true
     el.State.textContent = '已打断 · 继续聆听'
@@ -265,6 +288,7 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
     const apps = selected()
     if (!idle() || !apps.length || apps.length > 6 || active) return
     const auto = el.Auto.checked
+    const reviewSpeech = el.ReviewSpeech.checked
     el.Setup.close()
     const id = ++seq
     active = true
@@ -273,14 +297,19 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
     el.Configure.hidden = true
     el.EndMain.hidden = false
     el.Pop.textContent = '悬浮窗'
+    el.Form.hidden = reviewSpeech
+    el.Review.hidden = true
+    el.Seal.disabled = false
+    el.SubmitSpeech.disabled = true
+    el.ReviewHint.textContent = '收音最多 30 秒。请说完后点静音，再勾选你的指令。'
     el.State.textContent = '等待浏览器授权'
     el.Hint.textContent = '跨应用请选显示器。点击浏览器的停止共享也会断开语音。'
     el.Text.disabled = true
     el.Break.disabled = true
-    const m = (media = {})
+    const m = (media = { reviewSpeech })
     m.startTimer = setTimeout(() => {
       if (id === seq) stop('等待授权或连接超时，已释放采集设备。')
-    }, 60000)
+    }, 120000)
     const fail = () => {
       if (id === seq) stop('媒体流已中断，已停止共享。')
     }
@@ -353,7 +382,7 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
       }
       el.State.textContent = '正在连接千问'
       connected = true
-      send({ type: 'live.start', apps, auto, share: true })
+      send({ type: 'live.start', apps, auto, share: true, reviewSpeech })
     } catch (e) {
       if (id === seq)
         stop(
@@ -396,12 +425,37 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
         m.ready = true
         el.State.textContent = '正在聆听'
         el.Break.disabled = el.Text.disabled = false
+        if (m.reviewSpeech) {
+          el.Review.hidden = false
+          m.recordTimer = setTimeout(sealSpeech, 30000)
+          el.State.textContent = '正在收音 · 说完后静音'
+        }
         log('实时协作已连接')
         break
       case 'frame':
         el.Meter.textContent = '已送 ' + msg.count + ' 帧'
         break
+      case 'caption': {
+        const label = document.createElement('label'),
+          box = document.createElement('input')
+        box.type = 'checkbox'
+        box.value = msg.key
+        box.onchange = reviewButtons
+        label.append(box, document.createTextNode(msg.text))
+        el.Captions.append(label)
+        if (el.Captions.childElementCount > 10) el.Captions.firstChild.remove()
+        el.Words.textContent = ''
+        reviewButtons()
+        break
+      }
+      case 'speechSubmitted':
+        el.Review.hidden = true
+        el.Captions.replaceChildren()
+        el.Words.textContent = ''
+        el.State.textContent = '处理中 · 麦克风已静音'
+        break
       case 'speech':
+        if (m.reviewSpeech) break
         el.State.textContent = '正在聆听'
         break
       case 'transcript':
@@ -427,7 +481,11 @@ export function livePanel({ ws, send, state, effect, idle, log, devices = naviga
         log(msg.status === 'verified' ? '已核验一个操作' : '已派发一个操作')
         break
       case 'answer':
-        el.State.textContent = msg.ask ? '等待补充' : '正在聆听'
+        el.State.textContent = m.reviewSpeech
+          ? '本次口述已结束 · 仍在共享画面'
+          : msg.ask
+            ? '等待补充'
+            : '正在聆听'
         el.Effect.textContent = msg.value ?? msg.text
         break
       case 'interrupted':
