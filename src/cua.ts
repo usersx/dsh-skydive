@@ -1,3 +1,5 @@
+import { desktopProgram, scopeSchema, type Scope } from './desktop.ts'
+import type { MacAction } from './mac-actions.ts'
 import { mkdtemp, mkdir, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -114,10 +116,14 @@ export class CuaConnection {
     signal.throwIfAborted()
     const result = await this.#client.callTool({ name, arguments: args }, undefined, {
       signal,
-      timeout: 25_000,
+      timeout: 80_000,
     })
     if (result.isError) {
       const detail = JSON.stringify(result.content)
+      const reason = detail.match(
+        /\b(mac_(?:changed|access_required|not_running|ambiguous_window|protected|control_unavailable|not_dispatched|result_unknown|basic_required|not_empty|no_document|calc_changed))\b/,
+      )?.[1]
+      if (reason) throw Error(reason)
       if (detail.includes('sandbox-unavailable')) throw Error('cua_sandbox_unavailable')
       if (/denied|declined|not authorized/i.test(detail)) throw Error('cua_consent_denied')
       throw Error('cua_operation_failed')
@@ -185,7 +191,7 @@ export class CuaConnection {
       },
       signal,
     )
-    const make = (kind: Kind): Target => {
+    const make = (kind: Exclude<Kind, 'mac'>): Target => {
       const slot = kind === 'multiply' ? 'skydiveLab.multiply' : 'skydiveLab.draft'
       return {
         kind,
@@ -202,7 +208,7 @@ export class CuaConnection {
         },
         apply: async (before, proposal, writeSignal) => {
           const checked = action.parse(proposal)
-          if (checked.kind !== kind) throw Error('wrong_target')
+          if (checked.kind === 'mac' || checked.kind !== kind) throw Error('wrong_target')
           const value =
             checked.kind === 'multiply'
               ? 'String(' + checked.left + ' * ' + checked.right + ')'
@@ -229,7 +235,36 @@ export class CuaConnection {
     return { multiply: make('multiply'), draft: make('draft') }
   }
 
+  async #macProgram(intent: MacAction, before: Scope | undefined, signal: AbortSignal) {
+    const raw = await this.#tool(
+      'cua_run_code',
+      {
+        description: 'Operate the selected Mac application with confirmed parameters',
+        code: desktopProgram(intent, before),
+        timeoutMs: 75000,
+      },
+      signal,
+    )
+    return JSON.parse(raw.trim())
+  }
+
+  async observeMac(intent: MacAction, signal: AbortSignal) {
+    if (intent.operation !== 'click' && intent.operation !== 'scroll') throw Error('not_observable')
+    return scopeSchema.parse(await this.#macProgram(intent, undefined, signal))
+  }
+
+  async executeMac(intent: MacAction, before: Scope | undefined, signal: AbortSignal) {
+    if ((intent.operation === 'click' || intent.operation === 'scroll') && !before)
+      throw Error('mac_changed')
+    const outcome = await this.#macProgram(intent, before, signal)
+    return z
+      .object({ status: z.enum(['verified', 'dispatched']), value: z.string().max(100) })
+      .parse(outcome)
+  }
+
   fixture(kind: Kind): Target {
+    if (kind === 'mac') throw Error('wrong_target')
+
     const run = async (code: string, signal: AbortSignal) => {
       const raw = await this.#tool(
         'cua_run_code',

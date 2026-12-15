@@ -21,8 +21,9 @@ export function apply(ctx: Host) {
       opening = startLab({
         apiKey: process.env.DASHSCOPE_API_KEY,
         voiceStart: process.env.SKYDIVE_VOICE_START === '1',
-        native: process.env.SKYDIVE_NATIVE === '1',
-        sandbox: process.env.SKYDIVE_NATIVE !== '1',
+        desktop: process.env.SKYDIVE_MAC === '1',
+        native: process.env.SKYDIVE_MAC !== '1' && process.env.SKYDIVE_NATIVE === '1',
+        sandbox: process.env.SKYDIVE_MAC !== '1' && process.env.SKYDIVE_NATIVE !== '1',
       })
       void opening
         .then((app) => {

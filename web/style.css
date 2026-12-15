@@ -435,3 +435,25 @@ dialog::backdrop {
 #pictureOption input {
   accent-color: var(--blue);
 }
+
+[hidden] {
+  display: none !important;
+}
+#macHelp {
+  padding: 0 23px 18px;
+  font-size: 13px;
+}
+#macHelp summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+#macHelp p {
+  margin: 7px 0;
+  font-size: 13px;
+}
+#expression {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

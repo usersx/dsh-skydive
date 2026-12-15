@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline'
 import { WebSocket } from 'ws'
 import { strict as assert } from 'node:assert'
 
-const env = { ...process.env, SKYDIVE_NATIVE: '0' }
+const env = { ...process.env, SKYDIVE_NATIVE: '0', SKYDIVE_MAC: '0', SKYDIVE_VOICE_START: '0' }
 delete env.DASHSCOPE_API_KEY
 const child = spawn(process.execPath, ['scripts/launch.mjs'], {
   stdio: ['ignore', 'pipe', 'inherit'],

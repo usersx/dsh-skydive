@@ -20,7 +20,7 @@ const { values, positionals } = parseArgs({
   },
 })
 const mode = positionals[0]
-const kind: Kind = values.draft ? 'draft' : 'multiply'
+const kind: Exclude<Kind, 'mac'> = values.draft ? 'draft' : 'multiply'
 const lifetime = new AbortController()
 process.once('SIGINT', () => lifetime.abort())
 

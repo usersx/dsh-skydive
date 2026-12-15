@@ -17,8 +17,30 @@ let microphone,
   consent,
   generation = 0
 const results = {}
-const samples = { multiply: ['123 × 456', '改成 123 × 789'], draft: ['周三', '周四'] }
+const samples = {
+  mac: ['用计算器算 123 × 789', '打开日历'],
+  multiply: ['123 × 456', '改成 123 × 789'],
+  draft: ['周三', '周四'],
+}
 const errors = {
+  unsupported_application: '未找到支持的应用名称，请查看下方应用列表。',
+  open_only: '这个应用目前只能打开或切换。',
+  mac_access_required: '请先为 DSH Computer Use 开启系统辅助功能权限，再刷新本页。',
+  mac_changed: '目标界面已变化。请重新查看目标后再操作。',
+  mac_no_document: '未找到新建的空白文稿。请先关闭文本编辑的文件选择框。',
+  mac_not_empty: '新文稿已有内容，已停止写入。',
+  mac_not_running: '请先打开指定应用，并保持目标窗口可见。',
+  mac_ambiguous_window: '未找到唯一可见窗口。请只保留一个目标窗口可见后重试。',
+  mac_control_unavailable: '控件不是唯一可用的可见按钮，请核对名称或改用明确的按钮标题。',
+  mac_protected: '无法安全操作这个窗口。请先离开密码输入或对话框。',
+  mac_basic_required: '请先将系统计算器切换到基本模式，关闭单位转换。',
+  mac_not_dispatched: '应用没有接收本次操作。请先核对窗口。',
+  mac_result_unknown: '暂未核验结果，请在应用中查看。没有自动重试。',
+  mac_calc_changed: '计算器内容被改变，已中止剩余按键。',
+  invalid_calculation: '请输入两个不超过六位的非负整数与一个加减乘除符号，除数不能为零。',
+  unsupported_click: '不支持这个按钮，请手动完成敏感操作。',
+  invalid_tool_call: '无法确认这条指令对应的应用或动作，请拆成一次操作。',
+  invalid_draft: '请输入不超过 240 字的单行内容。',
   invalid_expression: '请使用 0 至 9999 的整数，例如 123 × 789。',
   permission_required: 'DSH 辅助功能权限未就绪，或屏幕已锁定。',
   invalid_commit: '录音太短，请说完指令再结束。',
@@ -63,14 +85,30 @@ function render() {
         ? '当前在本地解析，切换至千问实时可用语音。'
         : '本地解析不上传数据。配置密钥后可切换至千问实时。'
       : '提交的文字或录音会发送到千问。录音最长 30 秒，不采集桌面。'
-  $('input').placeholder = kind === 'multiply' ? '例如 123 × 456' : '输入单行草稿'
-  $('answer').classList.toggle('draft', kind === 'draft')
+  $('input').placeholder =
+    kind === 'mac'
+      ? '例如，打开 Safari 或计算 123 × 789'
+      : kind === 'multiply'
+        ? '例如 123 × 456'
+        : '输入单行草稿'
+  $('answer').classList.toggle(
+    'draft',
+    kind === 'draft' || (kind === 'mac' && !/^-?[0-9.]+$/.test(results.mac?.value ?? '')),
+  )
   $('answer').textContent = results[kind]?.value ?? '—'
   $('expression').textContent = results[kind]
     ? kind === 'multiply'
       ? results[kind].label
       : '已核验草稿'
     : '等待写入'
+  if (kind === 'mac') {
+    $('expression').textContent = results.mac?.label ?? '选择示例，或说出要做的事'
+    $('answer').textContent = results.mac?.value ?? '我的 Mac'
+    $('notice').textContent =
+      $('engine').value === 'local'
+        ? '只在本机解析指令。操作前会显示目标和内容。'
+        : '提交的指令或录音会发送给千问，窗口内容留在本机。'
+  }
   $('sample1').textContent = samples[kind][0]
   $('sample2').textContent = samples[kind][1]
 }
@@ -232,7 +270,7 @@ $('approve').onclick = () => {
   send({ type: 'approve', id: ticket })
   writing = true
   ticket = undefined
-  phase('写入中', '正在读回并核对结果。')
+  phase(kind === 'mac' ? '执行中' : '写入中', '正在操作并检查结果。')
 }
 $('stop').onclick = stop
 window.onkeydown = (e) => {
@@ -251,11 +289,20 @@ $('permission').oncancel = (e) => {
 }
 function askPermission(msg) {
   consent = msg.id
-  $('question').textContent = msg.message
+  $('question').textContent =
+    kind === 'mac'
+      ? msg.message.split('\n')[0] + '\n只为本次连接授权。你可以拒绝或按 Esc 取消。'
+      : msg.message
   $('choices').replaceChildren()
   ;[...msg.labels, '取消本次请求'].forEach((label, i) => {
     const b = document.createElement('button')
-    b.textContent = label
+    if (kind === 'mac' && /^(Always |始终|总是|永久)/.test(label)) return
+    b.textContent =
+      kind === 'mac' && label === 'Allow for this session'
+        ? '仅在本次会话允许'
+        : label === 'Deny'
+          ? '拒绝'
+          : label
     b.onclick = () => {
       send({ type: 'consent', id: consent, choice: i < msg.labels.length ? i : -1 })
       $('permission').close()
@@ -288,6 +335,21 @@ ws.onmessage = (event) => {
       : msg.sandbox
         ? '由 DSH 隔离运行时计算与读回，不操作本机应用。'
         : '当前使用模拟窗口，不会操作其他应用。'
+    if (msg.desktop) {
+      kind = 'mac'
+      document.title = 'Skydive · 控制我的 Mac'
+      document.querySelector('h1').textContent = '控制我的 Mac'
+      $('scope').textContent = '直接操作本机应用。确认前请核对目标和内容，执行时可能切换前台窗口。'
+      $('windowTitle').textContent = '已连接 macOS · 辅助功能已启用'
+      $('target').textContent = '在此页按 Esc 可停止。已执行的操作无法自动撤回。'
+      $('input').maxLength = 240
+      $('approve').textContent = '确认在 Mac 上执行'
+      $('macHelp').hidden = false
+      $('macHelp').open = true
+      $('macApps').textContent = msg.apps.join('、')
+      document.querySelector('nav').hidden = true
+      $('command').querySelector('label').textContent = 'Mac 指令'
+    }
     log('已连接 · ' + $('windowTitle').textContent)
     phase('就绪', '选择示例指令，或输入一条新指令。')
   } else if (msg.type === 'consent') askPermission(msg)
@@ -300,7 +362,9 @@ ws.onmessage = (event) => {
     ticket = msg.id
     phase('待确认', msg.label)
     log('生成预览 · ' + msg.ms + ' ms')
-  } else if (['verified', 'blocked', 'unknown', 'failed', 'expired', 'stopped'].includes(msg.type)) {
+  } else if (
+    ['verified', 'dispatched', 'blocked', 'unknown', 'failed', 'expired', 'stopped'].includes(msg.type)
+  ) {
     const staleStop = msg.type === 'stopped' && msg.generation !== generation
     if (staleStop && !writing) {
       log('已撤销上一条指令')
@@ -313,8 +377,15 @@ ws.onmessage = (event) => {
     ticket = undefined
     if (msg.type === 'verified') {
       results[kind] = msg
-      phase('已核验', '读回值与预期一致。修改指令即可继续。')
-      log('写入成功 · 已读回')
+      phase(
+        '已核验',
+        kind === 'mac' ? '已从目标应用核对执行结果。' : '读回值与预期一致。修改指令即可继续。',
+      )
+      log(kind === 'mac' ? 'Mac 执行结果已核验' : '写入成功 · 已读回')
+    } else if (msg.type === 'dispatched') {
+      results[kind] = msg
+      phase('已派发', '已向目标应用发出操作，具体效果请在应用中确认。')
+      log('已派发 · 请查看应用')
     } else if (msg.type === 'failed') {
       phase('未完成', errors[msg.code] || '检查输入与连接后重试。')
       log('未完成 · ' + msg.code)

@@ -1,3 +1,5 @@
+import { MacController } from './mac-controller.ts'
+import { localMac, appNames } from './mac-actions.ts'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -12,7 +14,7 @@ import { connectQwen, RealtimeTurn } from './qwen.ts'
 const request = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('plan'),
-    kind: z.enum(['multiply', 'draft']),
+    kind: z.enum(['multiply', 'draft', 'mac']),
     generation: z.number().int().min(1),
     withFrame: z.boolean().optional(),
     source: z.enum(['local', 'text', 'voice']),
@@ -26,6 +28,7 @@ const request = z.discriminatedUnion('type', [
 ])
 
 function localAction(kind: Kind, text: string): Action {
+  if (kind === 'mac') return localMac(text)
   if (kind === 'draft') return action.parse({ kind, value: text })
   const expr = text.match(
     /^(?:请计算|计算|改成|改为)?\s*(\d{1,4})\s*(?:乘以|乘|[xX×*])\s*(\d{1,4})[。]?$/u,
@@ -36,6 +39,24 @@ function localAction(kind: Kind, text: string): Action {
 
 function failures(e: unknown) {
   const known = [
+    'unsupported_application',
+    'open_only',
+    'mac_access_required',
+    'mac_changed',
+    'mac_no_document',
+    'mac_not_empty',
+    'mac_not_running',
+    'mac_control_unavailable',
+    'mac_ambiguous_window',
+    'mac_not_dispatched',
+    'mac_basic_required',
+    'mac_protected',
+    'mac_result_unknown',
+    'mac_calc_changed',
+    'unsupported_click',
+    'invalid_calculation',
+    'invalid_tool_call',
+    'socket_error',
     'invalid_expression',
     'permission_required',
     'cua_consent_denied',
@@ -60,12 +81,18 @@ function failures(e: unknown) {
   return e instanceof Error && known.includes(e.message) ? e.message : 'request_failed'
 }
 
-type LabOptions = { apiKey?: string; voiceStart?: boolean; native?: boolean; sandbox?: boolean }
+type LabOptions = {
+  desktop?: boolean
+  apiKey?: string
+  voiceStart?: boolean
+  native?: boolean
+  sandbox?: boolean
+}
 
 function attach(ws: WebSocket, options: LabOptions) {
   let epoch = 0
   let generation: number | undefined
-  let current: Controller | undefined
+  let current: Controller | MacController | undefined
   let ticket: Ticket | undefined
   let withFrame = false
   let voice: RealtimeTurn | undefined
@@ -80,11 +107,16 @@ function attach(ws: WebSocket, options: LabOptions) {
   const consent: Consent = (message, labels, signal) =>
     new Promise((resolve) => {
       const id = randomBytes(12).toString('hex')
-      const until = AbortSignal.any([signal, session.signal, AbortSignal.timeout(18_000)])
+      const until = AbortSignal.any([
+        signal,
+        session.signal,
+        AbortSignal.timeout(options.desktop ? 60000 : 18000),
+      ])
       function choose(i: number) {
         if (pendingConsent?.id === id) pendingConsent = undefined
         until.removeEventListener('abort', cancel)
-        resolve(labels[i])
+        const label = labels[i]
+        resolve(options.desktop && label && /^(Always |始终|总是|永久)/.test(label) ? undefined : label)
       }
       function cancel() {
         choose(-1)
@@ -103,11 +135,13 @@ function attach(ws: WebSocket, options: LabOptions) {
     withFrame = false
     ticket = undefined
   }
-  const targets = new Map<Kind, Controller>()
+  const targets = new Map<Kind, Controller | MacController>()
   function controller(kind: Kind) {
+    if ((kind === 'mac') !== !!options.desktop) throw Error('wrong_target')
     const existing = targets.get(kind)
     if (existing) return existing
-    if (options.sandbox || (options.native && !native)) throw Error('permission_required')
+    if (options.desktop || options.sandbox || (options.native && !native))
+      throw Error('permission_required')
     const target = native ? native.fixture(kind) : new LocalWindow(kind)
     const ctl = new Controller(target)
     targets.set(kind, ctl)
@@ -151,6 +185,16 @@ function attach(ws: WebSocket, options: LabOptions) {
         confirming = true
         send('writing')
         try {
+          if (current instanceof MacController) {
+            const result = await current.execute(accepted.id).catch((err: unknown) => {
+              if (err instanceof Error && ['cua_operation_failed', 'cua_closed'].includes(err.message))
+                throw Error('mac_result_unknown')
+              throw err
+            })
+            if (owner === epoch)
+              send(result.status, { value: result.value, label: preview(accepted.action) })
+            return
+          }
           const outcome = await current.approve(accepted.id, true)
           if (owner === epoch || outcome === 'unknown')
             send(
@@ -228,13 +272,15 @@ function attach(ws: WebSocket, options: LabOptions) {
     send('ready', {
       cloud: !!options.apiKey,
       voiceStart: !!options.apiKey && !!options.voiceStart,
+      desktop: !!options.desktop,
+      apps: options.desktop ? appNames : undefined,
       native: !!options.native,
       sandbox: !!options.sandbox,
     })
-  if (!options.native && !options.sandbox) ready()
+  if (!options.native && !options.sandbox && !options.desktop) ready()
   else
     opening = CuaConnection.open({
-      consent: options.native ? consent : undefined,
+      consent: options.native || options.desktop ? consent : undefined,
       signal: session.signal,
     })
       .then(async (connection) => {
@@ -251,8 +297,10 @@ function attach(ws: WebSocket, options: LabOptions) {
           return
         }
         const status = await connection.capabilities(session.signal)
+        if (options.desktop && status.platform !== 'macos') throw Error('permission_required')
         if (!status.permissions.accessibility || status.sessionLocked !== false)
           throw Error('permission_required')
+        if (options.desktop) targets.set('mac', new MacController(connection))
         ready()
       })
       .catch((e) => {
@@ -263,6 +311,8 @@ function attach(ws: WebSocket, options: LabOptions) {
 }
 
 export async function startLab(options: LabOptions = {}) {
+  if ([options.desktop, options.native, options.sandbox].filter(Boolean).length > 1)
+    throw Error('conflicting_targets')
   const nonce = randomBytes(24).toString('hex')
   const assets = new Map<string, { mime: string; body: string }>()
   for (const [name, mime] of [

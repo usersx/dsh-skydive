@@ -26,7 +26,9 @@
     "voice": "sh scripts/voice.sh",
     "format": "prettier --write src tests web scripts/*.mjs",
     "format:check": "prettier --check src tests web scripts/*.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "mac": "SKYDIVE_MAC=1 sh scripts/voice.sh",
+    "mac:local": "SKYDIVE_MAC=1 npm run dsh"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
