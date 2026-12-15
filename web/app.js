@@ -1,3 +1,4 @@
+import { livePanel } from './live.js'
 const $ = (id) => document.getElementById(id)
 const ws = new WebSocket(
   'ws://' + location.host + '/session',
@@ -107,7 +108,7 @@ function render() {
     $('notice').textContent =
       $('engine').value === 'local'
         ? '只在本机解析指令。操作前会显示目标和内容。'
-        : '提交的指令或录音会发送给千问，窗口内容留在本机。'
+        : '单次操作只发送指令或录音。实时协作也会发送你共享的画面。'
   }
   $('sample1').textContent = samples[kind][0]
   $('sample2').textContent = samples[kind][1]
@@ -274,9 +275,10 @@ $('approve').onclick = () => {
 }
 $('stop').onclick = stop
 window.onkeydown = (e) => {
-  if (e.key === 'Escape') stop()
+  if (e.key === 'Escape' && !live.active) stop()
 }
 window.onpagehide = () => {
+  live.end()
   stop()
   ws.close()
 }
@@ -311,8 +313,24 @@ function askPermission(msg) {
   })
   $('permission').showModal()
 }
+const live = livePanel({
+  ws,
+  send,
+  log,
+  idle: () => online && !busy && !writing && !ticket,
+  state(active) {
+    document.querySelector('.grid').inert = active
+    document.querySelector('.grid').classList.toggle('held', active)
+    if (!active) render()
+  },
+  effect(result) {
+    results.mac = result
+    render()
+  },
+})
 ws.onmessage = (event) => {
   const msg = JSON.parse(event.data)
+  if (live.handle(msg)) return
   if (
     msg.generation !== undefined &&
     msg.generation !== generation &&
@@ -335,6 +353,7 @@ ws.onmessage = (event) => {
       : msg.sandbox
         ? '由 DSH 隔离运行时计算与读回，不操作本机应用。'
         : '当前使用模拟窗口，不会操作其他应用。'
+    if (msg.desktop && cloud) live.enable(msg.apps)
     if (msg.desktop) {
       kind = 'mac'
       document.title = 'Skydive · 控制我的 Mac'
@@ -350,7 +369,7 @@ ws.onmessage = (event) => {
       document.querySelector('nav').hidden = true
       $('command').querySelector('label').textContent = 'Mac 指令'
     }
-    log('已连接 · ' + $('windowTitle').textContent)
+    log(msg.desktop ? '已连接 macOS' : '已连接 · ' + $('windowTitle').textContent)
     phase('就绪', '选择示例指令，或输入一条新指令。')
   } else if (msg.type === 'consent') askPermission(msg)
   else if (msg.type === 'listen') void beginMedia()
@@ -399,6 +418,7 @@ ws.onmessage = (event) => {
   }
 }
 ws.onclose = () => {
+  live.end()
   online = false
   busy = writing = false
   ticket = undefined

@@ -1,3 +1,6 @@
+import { LiveSession } from './live.ts'
+import { openLive } from './live-model.ts'
+import { catalog, type App } from './live-actions.ts'
 import { MacController } from './mac-controller.ts'
 import { localMac, appNames } from './mac-actions.ts'
 import { randomBytes } from 'node:crypto'
@@ -10,6 +13,21 @@ import { action, expected, preview, type Kind, type Action } from './actions.ts'
 import { Controller, LocalWindow, type Ticket } from './runtime.ts'
 import { CuaConnection, type Consent } from './cua.ts'
 import { connectQwen, RealtimeTurn } from './qwen.ts'
+
+const liveRequest = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('live.catalog') }),
+  z.strictObject({
+    type: z.literal('live.start'),
+    apps: z.array(z.string().min(1).max(64)).min(1).max(6),
+    auto: z.boolean(),
+    share: z.literal(true),
+  }),
+  z.strictObject({ type: z.literal('live.stop') }),
+  z.strictObject({ type: z.literal('live.interrupt') }),
+  z.strictObject({ type: z.literal('live.text'), text: z.string().trim().min(1).max(500) }),
+  z.strictObject({ type: z.literal('live.approve'), id: z.string().uuid(), accept: z.boolean() }),
+  z.strictObject({ type: z.literal('live.frame'), jpeg: z.string().min(4).max(670000).base64() }),
+])
 
 const request = z.discriminatedUnion('type', [
   z.strictObject({
@@ -100,6 +118,8 @@ function attach(ws: WebSocket, options: LabOptions) {
   let confirming = false
   let pendingConsent: { id: string; choose: (i: number) => void } | undefined
   let native: CuaConnection | undefined
+  let live: LiveSession | undefined
+  let choices: App[] = catalog
   const session = new AbortController()
   const send = (type: string, extra: object = {}) => {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type, generation, ...extra }))
@@ -148,16 +168,77 @@ function attach(ws: WebSocket, options: LabOptions) {
     return ctl
   }
 
+  async function liveCommand(msg: z.infer<typeof liveRequest>) {
+    if (!options.desktop || !options.apiKey || !native || !targets.has('mac'))
+      throw Error('live_unavailable')
+    if (msg.type === 'live.stop') {
+      live?.stop()
+      return
+    }
+    if (msg.type === 'live.catalog') {
+      if (!live?.active) {
+        choices = await native.running()
+        send('live', { event: 'apps', apps: choices.map((app) => app.name) })
+      }
+      return
+    }
+    if (msg.type === 'live.start') {
+      if (live?.active || confirming || pendingConsent) throw Error('write_pending')
+      const apps = choices.filter((app) => msg.apps.includes(app.name))
+      if (apps.length !== msg.apps.length) throw Error('live_scope')
+      invalidate()
+      generation = undefined
+      const key = options.apiKey
+      live = new LiveSession({
+        apps,
+        auto: msg.auto,
+        driver: native,
+        model: (events) => openLive(key, apps, events),
+        emit: (event, fields) => {
+          if (event === 'ended' || event === 'interrupted') pendingConsent?.choose(-1)
+          send('live', { event, ...fields })
+        },
+      })
+      return
+    }
+    if (!live?.active) return
+    if (msg.type === 'live.interrupt') live.interrupt()
+    else if (msg.type === 'live.text') live.typed(msg.text)
+    else if (msg.type === 'live.approve') live.approve(msg.id, msg.accept)
+    else if (msg.type === 'live.frame') live.frame(Buffer.from(msg.jpeg, 'base64'))
+  }
   async function handle(data: Buffer, binary: boolean) {
     let owner = epoch
     try {
       if (binary) {
-        if (voice?.acceptingInput) voice.audio(data)
+        if (live?.active) live.audio(data)
+        else if (voice?.acceptingInput) voice.audio(data)
         return
       }
-      const msg = request.parse(JSON.parse(data.toString()))
+      const raw = JSON.parse(data.toString())
+      if (typeof raw?.type === 'string' && raw.type.startsWith('live.')) {
+        try {
+          await liveCommand(liveRequest.parse(raw))
+        } catch (error) {
+          if (live?.active) live.stop('live_protocol')
+          else
+            send('live', {
+              event: 'ended',
+              code:
+                error instanceof Error && error.message === 'live_scope'
+                  ? 'live_scope'
+                  : 'live_unavailable',
+            })
+        }
+        return
+      }
+      const msg = request.parse(raw)
       if (msg.type === 'consent') {
         if (pendingConsent?.id === msg.id) pendingConsent.choose(msg.choice)
+        return
+      }
+      if (live?.active) {
+        if (msg.type === 'stop') live.stop()
         return
       }
       if (msg.type === 'stop') {
@@ -249,6 +330,7 @@ function attach(ws: WebSocket, options: LabOptions) {
       }, 30000)
     } catch (e) {
       if (owner === epoch) {
+        live?.stop('live_protocol')
         invalidate()
         send('failed', { code: failures(e) })
       }
@@ -261,6 +343,7 @@ function attach(ws: WebSocket, options: LabOptions) {
   const disposed = Promise.withResolvers<void>()
   let opening: Promise<void> | undefined
   ws.once('close', () => {
+    live?.stop()
     invalidate()
     session.abort()
     void Promise.resolve(opening)
@@ -318,6 +401,7 @@ export async function startLab(options: LabOptions = {}) {
   for (const [name, mime] of [
     ['index.html', 'text/html'],
     ['app.js', 'text/javascript'],
+    ['live.js', 'text/javascript'],
     ['pcm.js', 'text/javascript'],
     ['style.css', 'text/css'],
   ] as const) {
@@ -340,7 +424,10 @@ export async function startLab(options: LabOptions = {}) {
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer',
       'Cross-Origin-Resource-Policy': 'same-origin',
-      'Permissions-Policy': 'camera=(), display-capture=(), microphone=(self)',
+      'Permissions-Policy':
+        options.desktop && options.apiKey
+          ? 'camera=(), display-capture=(self), microphone=(self)'
+          : 'camera=(), display-capture=(), microphone=(self)',
       'Content-Security-Policy':
         "default-src 'self'; connect-src 'self' ws://" +
         host +
@@ -348,7 +435,7 @@ export async function startLab(options: LabOptions = {}) {
     })
     res.end(asset.body)
   })
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 100_000, perMessageDeflate: false })
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 720_000, perMessageDeflate: false })
   const sessions = new Set<Promise<void>>()
   http.on('upgrade', (req, socket, head) => {
     if (

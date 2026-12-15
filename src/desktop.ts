@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { checkStep, type LiveChoice } from './live-actions.ts'
 import { applications, arithmetic, checkMac, type MacAction } from './mac-actions.ts'
 
 type Dispatch = { dispatched: boolean }
@@ -35,7 +36,8 @@ export const scopeSchema = z.object({ window: z.string(), pid: z.number(), revis
 export type Scope = z.infer<typeof scopeSchema>
 type Input = {
   appId: string
-  operation: MacAction['operation']
+  operation: MacAction['operation'] | 'fill'
+  content?: string
   argument: string
   result?: number
   before?: Scope
@@ -59,7 +61,7 @@ export async function desktopOperation(cua: DesktopApi, input: Input) {
     return apps[0].pid
   }
   const { operation, argument, before } = input
-  const targeted = operation === 'click' || operation === 'scroll'
+  const targeted = operation === 'click' || operation === 'scroll' || operation === 'fill'
   await checkAccess()
   if (targeted) {
     const current = await pid()
@@ -91,16 +93,41 @@ export async function desktopOperation(cua: DesktopApi, input: Input) {
     const tree = await read(w)
     if (!tree || /AXSecureTextField|AXSheet|AXDialog|AXSystemDialog/.test(tree))
       throw Error('mac_protected')
+    const label = JSON.stringify(argument)
+    // Only semantic controls from the fresh tree may be invoked. Do not
+    // convert shared-display pixels into unscoped global mouse events.
+    const named = (line: string) => {
+      if (/subrole=(?!AXSearchField\b)/.test(line) || line.includes(' disabled')) return false
+      const names = [...line.matchAll(/ (?:description=|placeholder=)?("(?:[^"\\]|\\.)*")/g)]
+      return names.some((match) => match[1] === label && !line.slice(0, match.index).endsWith(' ='))
+    }
     const button =
       operation === 'click'
         ? one(
-            tree.split('\n').filter((line) => {
-              if (!line.includes(' AXButton ') || line.includes('subrole=')) return false
-              const label = line.match(
-                / AXButton (?:focused )?(?:selected=(?:true|false) )?(?:description=)?("(?:[^"\\]|\\.)*")/,
-              )
-              return label?.[1] === JSON.stringify(argument)
-            }),
+            tree
+              .split('\n')
+              .filter(
+                (line) =>
+                  / AX(?:Button|RadioButton|CheckBox|Link|MenuButton|PopUpButton|Tab) /.test(line) &&
+                  named(line),
+              ),
+          )
+        : undefined
+    const emptyField =
+      operation === 'fill'
+        ? one(
+            tree
+              .split('\n')
+              .filter(
+                (line) =>
+                  / AX(?:TextField|TextArea|ComboBox) /.test(line) &&
+                  named(line) &&
+                  line.includes(' value=""') &&
+                  line.includes(' valueWritable=true') &&
+                  !/password|secure|credential|验证码|密码|密钥|令牌|身份验证|token|cvv|pin\b/i.test(
+                    line,
+                  ),
+              ),
           )
         : undefined
     // A short-lived observation stamp, not an authorization token.
@@ -110,6 +137,21 @@ export async function desktopOperation(cua: DesktopApi, input: Input) {
     if (!before) return scope
     if (before.window !== scope.window || before.pid !== scope.pid || before.revision !== scope.revision)
       throw Error('mac_changed')
+    if (emptyField) {
+      if (!input.content) throw Error('mac_control_unavailable')
+      assertSent(await w.setValue(emptyField, input.content))
+      const rows = (await read(w))
+        .split('\n')
+        .filter(
+          (line) =>
+            / AX(?:TextField|TextArea|ComboBox) /.test(line) &&
+            named(line) &&
+            line.includes(' = ' + JSON.stringify(input.content)),
+        )
+      return rows.length === 1
+        ? { status: 'verified', value: '已核验字段值' }
+        : { status: 'dispatched', value: '已派发输入，未能核验' }
+    }
     if (button) assertSent(await w.invoke(button))
     else
       assertSent(
@@ -260,6 +302,26 @@ export function desktopProgram(action: MacAction, before?: Scope) {
   const { app, operation, argument } = checkMac(params)
   const input: Input = { operation, appId: applications[app], argument }
   if (operation === 'calculate') input.result = arithmetic(argument).result
+  if (before) input.before = scopeSchema.parse(before)
+  return (
+    'inspect(JSON.stringify(await (' +
+    desktopOperation.toString() +
+    ')(cua,' +
+    JSON.stringify(input) +
+    ')))'
+  )
+}
+
+export function liveProgram(choice: LiveChoice, before?: Scope) {
+  const { step, app, mac } = checkStep(choice.step, [choice.app])
+  if (mac) return desktopProgram(mac, before)
+  if (!['open', 'scroll', 'click', 'fill'].includes(step.operation)) throw Error('live_scope')
+  const input: Input = {
+    appId: app.id,
+    operation: step.operation as Input['operation'],
+    argument: step.target || step.value,
+    content: step.operation === 'fill' ? step.value : undefined,
+  }
   if (before) input.before = scopeSchema.parse(before)
   return (
     'inspect(JSON.stringify(await (' +

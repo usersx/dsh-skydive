@@ -30,6 +30,73 @@
         <h1>桌面实验室</h1>
         <p id="scope">正在检查本机执行环境…</p>
       </div>
+      <section id="liveTools" hidden>
+        <div class="liveIntro">
+          <div class="pulseMark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="liveTitle">
+            <h2>实时协作</h2>
+            <p id="liveHint">共享一个窗口或显示器，边说边操作多个应用。</p>
+          </div>
+          <button id="liveConfigure" class="primary">开始实时协作</button>
+          <button id="liveEndMain" hidden>结束共享</button>
+        </div>
+        <div id="liveDock">
+          <div id="liveBar" hidden>
+            <div class="liveTop">
+              <strong id="liveState" role="status">选择共享内容</strong>
+              <span id="liveMeter"></span>
+              <button id="livePop" hidden>悬浮窗</button>
+              <button id="liveBreak">打断</button>
+              <button id="liveEnd">结束共享</button>
+            </div>
+            <div id="liveConsent" hidden>
+              <p id="liveQuestion"></p>
+              <div id="liveAnswers"></div>
+            </div>
+            <div id="liveWords"></div>
+            <div id="liveEffect" aria-live="polite"></div>
+            <form id="liveForm">
+              <input
+                id="liveText"
+                aria-label="实时补充指令"
+                maxlength="500"
+                placeholder="说话，或输入新指令打断当前任务"
+                autocomplete="off"
+              /><button>发送</button>
+            </form>
+          </div>
+        </div>
+        <dialog id="liveSetup" aria-labelledby="liveTitle">
+          <h2 id="liveTitle">选择本次协作的范围</h2>
+          <p>
+            麦克风音频、所选应用名称和共享画面将持续发送到千问 AI
+            平台。即使切到其他应用也会继续，按用量计费。跨应用请共享一个显示器，单独共享窗口时只能看到该窗口。
+          </p>
+          <p>
+            先关闭敏感信息和通知。画面不会自动打码，整个显示器上其他应用也可能入镜。下列选择仅限制操作范围。
+          </p>
+          <div class="row">
+            <strong>允许操作的应用 · 最多 6 个</strong
+            ><button id="liveDiscover">读取本机运行列表</button>
+          </div>
+          <div id="liveApps"></div>
+          <label class="liveCheck"
+            ><input
+              type="checkbox"
+              id="liveAuto"
+              checked
+            />允许根据语音提前打开应用，自动执行明确要求的计算和滚动</label
+          >
+          <p>
+            每次点击、填字和新建文稿都会询问。首次操作会弹出 DSH 授权。说“停止共享”可断开。每次最长 10
+            分钟，空闲 90 秒自动结束。
+          </p>
+          <div class="row">
+            <button id="liveCancel">取消</button
+            ><button class="primary" id="liveShare">选择画面并开启麦克风</button>
+          </div>
+        </dialog>
+      </section>
       <section class="grid">
         <div class="work">
           <nav aria-label="选择任务">

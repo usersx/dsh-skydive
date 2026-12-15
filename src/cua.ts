@@ -1,3 +1,5 @@
+import { liveProgram } from './desktop.ts'
+import { uniqueApps, type LiveChoice } from './live-actions.ts'
 import { desktopProgram, scopeSchema, type Scope } from './desktop.ts'
 import type { MacAction } from './mac-actions.ts'
 import { mkdtemp, mkdir, rm, access } from 'node:fs/promises'
@@ -260,6 +262,51 @@ export class CuaConnection {
     return z
       .object({ status: z.enum(['verified', 'dispatched']), value: z.string().max(100) })
       .parse(outcome)
+  }
+
+  async running() {
+    const raw = await this.#tool(
+      'cua_run_code',
+      {
+        description: 'List local application names for the scope selector',
+        code: 'inspect(JSON.stringify((await cua.listApps()).map(a=>({name:a.displayName,id:a.id}))))',
+        timeoutMs: 12000,
+      },
+      AbortSignal.timeout(15000),
+    )
+    return uniqueApps(
+      z.array(z.object({ id: z.string(), name: z.string() })).parse(JSON.parse(raw.trim())),
+    )
+  }
+
+  async prepare(choice: LiveChoice, signal: AbortSignal) {
+    if (!['click', 'fill', 'scroll'].includes(choice.step.operation)) return
+    const raw = await this.#tool(
+      'cua_run_code',
+      {
+        description: 'Locate a unique accessible control in the selected app',
+        code: liveProgram(choice),
+        timeoutMs: 75000,
+      },
+      signal,
+    )
+    return scopeSchema.parse(JSON.parse(raw.trim()))
+  }
+  async run(choice: LiveChoice, before: Scope | undefined, signal: AbortSignal) {
+    if (['click', 'scroll', 'fill'].includes(choice.step.operation) && !before)
+      throw Error('mac_changed')
+    const raw = await this.#tool(
+      'cua_run_code',
+      {
+        description: 'Perform one approved action in the selected Mac app',
+        code: liveProgram(choice, before),
+        timeoutMs: 75000,
+      },
+      signal,
+    )
+    return z
+      .object({ status: z.enum(['verified', 'dispatched']), value: z.string().max(100) })
+      .parse(JSON.parse(raw.trim()))
   }
 
   fixture(kind: Kind): Target {

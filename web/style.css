@@ -457,3 +457,208 @@ dialog::backdrop {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#liveTools {
+  border: 1px solid #ccd9fa;
+  background: linear-gradient(118deg, #fff, #edf3ff);
+  border-radius: 17px;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+.liveIntro,
+.liveTop,
+#liveAnswers,
+#liveForm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.liveIntro {
+  padding: 17px 21px;
+}
+.liveTitle {
+  flex: 1;
+  min-width: 190px;
+}
+.liveTitle p {
+  font-size: 13px;
+}
+.pulseMark {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #e6edff;
+}
+.pulseMark i {
+  display: block;
+  width: 3px;
+  background: #2855dc;
+  height: 10px;
+  border-radius: 4px;
+}
+.pulseMark i:nth-child(2),
+.pulseMark i:nth-child(4) {
+  height: 19px;
+}
+.pulseMark i:nth-child(3) {
+  height: 28px;
+}
+#liveSetup {
+  width: min(620px, 93vw);
+}
+#liveSetup p {
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 10px 0;
+}
+#liveSetup button,
+#liveBar button,
+#liveEndMain {
+  width: auto;
+  margin: 0;
+  font-size: 13px;
+  padding: 7px 11px;
+}
+#liveSetup .row {
+  gap: 12px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+#liveSetup .row:last-child {
+  position: sticky;
+  bottom: -1px;
+  background: white;
+  padding: 9px 0;
+  margin-top: 5px;
+}
+#liveApps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  max-height: 23vh;
+  overflow: auto;
+  gap: 8px;
+  margin: 12px 0;
+}
+#liveApps label {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  padding: 5px 8px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+#liveApps label:has(:checked) {
+  background: #eaf0ff;
+  color: var(--blue);
+  border-color: #9fb4f4;
+}
+#liveApps label:has(:disabled) {
+  opacity: 0.45;
+}
+#liveApps input,
+.liveCheck input {
+  margin-right: 7px;
+  accent-color: var(--blue);
+  vertical-align: middle;
+}
+.liveCheck {
+  font-size: 14px;
+}
+#liveBar {
+  background: #fff;
+  padding: 15px 18px;
+  border-top: 1px solid var(--line);
+}
+.liveTop {
+  gap: 8px;
+}
+#liveState {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#liveState:before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ed475c;
+}
+#liveMeter {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #646d83;
+  margin-right: auto;
+}
+#liveConsent {
+  padding: 13px;
+  border-radius: 10px;
+  border: 1px solid #b5c7ff;
+  background: #eef3ff;
+  margin: 10px 0;
+}
+#liveQuestion {
+  color: var(--ink);
+  white-space: pre-wrap;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+#liveWords,
+#liveEffect {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 140px;
+  overflow: auto;
+  font-size: 14px;
+}
+#liveWords {
+  margin: 12px 0 3px;
+  color: var(--muted);
+}
+#liveEffect {
+  font-weight: 550;
+}
+#liveForm {
+  padding: 0;
+  margin-top: 12px;
+  gap: 8px;
+}
+#liveText {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+#liveEnd,
+#liveEndMain {
+  color: #b0283e;
+  background: #fff8f7;
+  border-color: #efd6d9;
+}
+.held {
+  opacity: 0.56;
+}
+body.mini #liveBar {
+  border: none;
+  padding: 12px;
+}
+body.mini .liveTop {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: white;
+}
+body.mini {
+  background: white;
+}
